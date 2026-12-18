@@ -1890,6 +1890,21 @@ def compact_tweet_author(item: dict[str, Any]) -> dict[str, Any]:
     return compact_author(item)
 
 
+def compact_tweet_quote(item: Any, depth: int = 0) -> dict[str, Any] | None:
+    """The tweet a post quotes (x_tweet.py prints it as `quotedTweet`), its own
+    quote nested under `quoted`. None when the post quotes nothing."""
+    if not isinstance(item, dict) or depth > 3:
+        return None
+    quote = compact_tweet_comment(item)
+    if not quote["id"]:
+        return None
+    del quote["replies"], quote["in_reply_to"]
+    handle = as_text(quote["author"].get("handle") or "i").lstrip("@") or "i"
+    quote["url"] = f"https://x.com/{handle}/status/{quote['id']}"
+    quote["quoted"] = compact_tweet_quote(item.get("quotedTweet"), depth + 1)
+    return quote
+
+
 def compact_tweet_comment(item: Any) -> dict[str, Any]:
     if not isinstance(item, dict):
         return {"id": "", "content": as_text(item), "author": {}, "created_at": "", "stats": {}, "images": [], "replies": []}
@@ -1903,6 +1918,10 @@ def compact_tweet_comment(item: Any) -> dict[str, Any]:
         "replies": [],
         # Id of the tweet this one answers (x_tweet.py adds it); None for a root tweet.
         "in_reply_to": as_text(item.get("inReplyToId") or "") or None,
+        # The tweet this one quotes, if any.
+        "quoted": compact_tweet_quote(item.get("quotedTweet")),
+        # X's own Chinese translation (x_tweet.py adds it to the post and its quotes).
+        "translation_zh": as_text(item.get("translationZh") or "") or None,
     }
 
 
@@ -1961,6 +1980,10 @@ def compact_tweet_item(item: Any) -> dict[str, Any]:
         "comments": [compact_tweet_comment(reply) for reply in replies[:COMMENT_LIMIT]],
         # An X Article (long-form post) rather than a plain tweet.
         "x_article": bool(as_text(item.get("articleText")).strip()),
+        # The tweet this one quotes, its own quote nested under `quoted`.
+        "quoted": compact_tweet_quote(item.get("quotedTweet")),
+        # X's own Chinese translation of the tweet text (x_tweet.py adds it).
+        "translation_zh": as_text(item.get("translationZh") or "") or None,
     }
 
 
